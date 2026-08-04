@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "plane": {
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy", "Bypass",
+        "-File", "${CLAUDE_PROJECT_DIR:-.}/scripts/run-mcp-stdio.ps1"
+      ]
+    }
+  }
+}
