@@ -66,12 +66,45 @@ estrictas para que el agente escriba siempre igual. Esas convenciones viven en e
 
 ---
 
-## Conectar un cliente
+## Conectar una máquina nueva (onboarding)
 
 ### 0. Generar tu PAT (lo hace cada persona, una sola vez)
 
 En Plane: **Profile Settings → API Tokens → Add access token**. Copialo en el momento — no se
 vuelve a mostrar. Nunca lo pegues en un chat ni lo commitees.
+
+### 1. Correr el script
+
+Con [Claude Code](https://claude.com/claude-code) ya instalado y sesión iniciada:
+
+```powershell
+git clone https://github.com/pbuttie-laceleste/conector-plane.git
+cd conector-plane
+powershell -ExecutionPolicy Bypass -File .\scripts\onboard.ps1
+```
+
+El `-ExecutionPolicy Bypass` hace falta: por defecto Windows no ejecuta scripts `.ps1`.
+
+El script pide el usuario de Plane y el PAT (oculto al tipear) y hace las tres cosas:
+
+1. `claude mcp add --scope user` del server `plane` — queda disponible en **todos** tus repos.
+2. Inserta las reglas de Plane en tu `~/.claude/CLAUDE.md`, **entre marcadores**: si ya tenías
+   reglas propias ahí, no se tocan.
+3. Copia el skill `/cierre-jornada` a `~/.claude/skills/`.
+
+Y verifica el handshake contra el servidor. Es **idempotente**: cuando cambien las reglas o
+aparezca un proyecto nuevo, `git pull` y volvé a correrlo — con `-SkipMcp` si no querés volver
+a tipear el PAT.
+
+Después: reiniciar Claude Code, `/mcp` tiene que decir `plane ✓ Connected`.
+
+### 2. Verificar
+
+Preguntale a Claude "listame las tareas abiertas de Helpdesk". Si contesta, está listo.
+
+---
+
+## Configuración manual (si el script no aplica: Mac, Linux, Claude Desktop)
 
 ### Claude Code
 
@@ -116,6 +149,10 @@ Todavía no resuelto — ver [Pendientes](#pendientes).
 
 Dos archivos, **globales en cada máquina** (no viven en este repo porque aplican a todos los
 proyectos, no solo a este):
+
+> Ambos se versionan en este repo, en [`shared/`](shared/), y `scripts/onboard.ps1` los
+> instala. La copia del repo es la fuente de verdad: si cambia una regla, se edita ahí,
+> se commitea, y cada uno hace `git pull` + `onboard.ps1 -SkipMcp`.
 
 ### `~/.claude/CLAUDE.md` — las reglas
 
@@ -201,8 +238,9 @@ las dos cosas, si alguna vez hace falta el dato a mano.
    de clientes — pero requiere reemplazar los `PLANE_OAUTH_PROVIDER_*` dummy de
    `variables.env` por credenciales reales de una app registrada en Plane. Falta verificar que
    Plane Community 1.3.1 permita registrar apps OAuth.
-2. **Onboarding de empleados** — copiar el `CLAUDE.md` y el skill a sus máquinas, y que cada
-   uno genere su PAT.
+2. **Onboarding de empleados** — el tooling ya está (`scripts/onboard.ps1` + `shared/`);
+   falta correrlo en las máquinas de `pbuttie` y `jzuin`. Solo Windows: para Mac/Linux hoy hay
+   que seguir la [configuración manual](#configuración-manual-si-el-script-no-aplica-mac-linux-claude-desktop).
 
 ## Archivos obsoletos
 
