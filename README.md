@@ -1,57 +1,100 @@
 # Conector Plane ↔ Claude
 
-Conecta un agente de Claude a tu instancia self-hosted de Plane (`https://plane.plataformaceleste.com`, workspace `proyectos`) para consultar y operar issues: estado, fechas, responsables, descripciones, y creación de tareas.
+Conecta Claude a la instancia self-hosted de Plane de La Celeste para **consultar y operar**
+work items, proyectos, ciclos y módulos desde el chat.
 
-No escribimos un servidor MCP propio: usamos el oficial de Plane, [`makeplane/plane-mcp-server`](https://github.com/makeplane/plane-mcp-server) (Python + FastMCP, 100+ tools). Este repo contiene la configuración para conectarlo de 3 formas distintas, según quién lo use:
+No hay servidor propio: usamos el MCP oficial de Plane,
+[`makeplane/plane-mcp-server`](https://github.com/makeplane/plane-mcp-server), desplegado en
+nuestra infraestructura.
 
-| Modo | Para quién | Transporte |
-|---|---|---|
-| [1. Daemon local persistente](#1-daemon-local-persistente---para-vos-en-esta-pc) | Vos, en esta PC, desde cualquier proyecto/sesión de Claude | HTTP en `localhost:8211` |
-| [2. Template stdio por-repo](#2-template-stdio-por-repo---para-tus-empleados) | Cada empleado, en su propia PC, con su propio PAT | stdio (proceso por sesión) |
-| [3. Self-hosted remoto](#3-self-hosted-remoto---para-claudeai-web) | Acceso desde claude.ai (web), sin depender de tu PC | HTTP en un servidor propio con TLS |
+> **Estado: en producción.** El servidor está arriba y verificado end-to-end.
+> Claude Code y Claude Desktop están conectados. Falta claude.ai web (ver
+> [Pendientes](#pendientes)).
 
-Los 3 modos usan el mismo paquete (`plane-mcp-server` vía `uvx`/Docker) y las mismas credenciales de Plane (PAT personal) — lo único que cambia es dónde corre el proceso y cómo se conecta cada cliente.
+## Datos de la instancia
 
-## 0. Generar tu Personal Access Token (PAT) en Plane
-
-1. Entrá a tu Plane → **Profile Settings → API Tokens** (o **Workspace Settings → Access Tokens**).
-2. **Add access token**, ponele un nombre, generalo.
-3. Copiá el token — no se vuelve a mostrar.
-
-Datos ya confirmados de esta instancia:
-- `PLANE_BASE_URL=https://plane.plataformaceleste.com`
-- `PLANE_WORKSPACE_SLUG=proyectos`
-
-### Requisitos comunes
-- [`uv`](https://docs.astral.sh/uv/) instalado (trae `uvx`).
-- **Nota Windows + OneDrive:** si tu carpeta de usuario está sincronizada con OneDrive, `uv` puede fallar al instalar paquetes por un problema de hardlinks (error `os error 396`). Todos los scripts de este repo ya fijan `UV_LINK_MODE=copy` para evitarlo.
+| | |
+|---|---|
+| Plane | `https://plane.plataformaceleste.com` — workspace `proyectos` |
+| Versión | 1.3.1, edición `PLANE_COMMUNITY`, self-managed |
+| Endpoint MCP | `https://mcp.plataformaceleste.com/http/api-key/mcp` |
+| Autenticación | headers: `Authorization: Bearer <PAT>` + `x-workspace-slug: proyectos` |
 
 ---
 
-## 1. Daemon local persistente — para vos, en esta PC
+## Arquitectura
 
-Un único proceso HTTP corriendo en `http://localhost:8211`, arrancado automáticamente al iniciar sesión de Windows. Cualquier instancia de Claude en esta PC (Claude Code en cualquier repo, Claude Desktop) se conecta al mismo proceso en vez de que cada sesión lance su propio `uvx` — arranque más rápido y un solo lugar donde vive la config.
+**Un solo modo: remoto.** El MCP corre siempre en el servidor, detrás de TLS, y **todos** los
+clientes se conectan a la misma URL con **su propio PAT**. No hay daemons locales ni procesos
+por repositorio.
 
-### Setup (ya hecho en esta PC)
-1. `variables.env` (copiado de `variables.env.example`, gitignored) con `PLANE_BASE_URL` y credenciales OAuth dummy — **el modo HTTP del server monta siempre la app OAuth además de la de API-key, así que esas 3 variables son obligatorias para que el proceso arranque**, aunque no se use el login OAuth.
-2. `scripts/run-mcp-http-daemon.ps1` carga `variables.env` y ejecuta `uvx plane-mcp-server http`.
-3. `scripts/install-daemon-autostart.ps1` registró una Scheduled Task (`PlaneMcpDaemon`) que corre ese script al iniciar sesión, oculta, con reintento automático. Para desinstalarla: `scripts\uninstall-daemon-autostart.ps1`.
-4. Registrado en Claude Code a **nivel usuario** (no solo este repo), disponible en cualquier proyecto:
-   ```
-   claude mcp add --scope user --transport http plane-daemon http://localhost:8211/http/api-key/mcp \
-     --header "Authorization: Bearer <tu-PAT>" \
-     --header "x-workspace-slug: proyectos"
-   ```
-   Verificado con `claude mcp list` → `plane-daemon ... ✓ Connected`.
+```
+Claude Code (VS Code) ─┐
+Claude Desktop ────────┼─► https://mcp.plataformaceleste.com ─► Traefik ─► 10.10.10.109:8211
+claude.ai (web) ───────┘         (cada cliente manda su propio PAT por header)
+                                                                      │
+                                                                      ▼
+                                                   plane.plataformaceleste.com (API de Plane)
+```
+
+**Por qué remoto y nada más:** claude.ai web no puede alcanzar `localhost`, así que el servidor
+remoto hace falta igual; sostener además daemons locales duplicaría infraestructura sin ningún
+beneficio. Y el PAT por persona mantiene la autoría y los permisos correctos dentro de Plane.
+
+### Dónde vive
+
+| | |
+|---|---|
+| Host | CT **109** del Proxmox (el mismo que Plane) |
+| Carpeta | `/opt/stacks/plane-mcp` — `docker-compose.yaml` + `variables.env` |
+| Contenedores | `plane-mcp-mcp-1` (v0.3.1) y `plane-mcp-valkey-1` — `restart: always` |
+| Regla de Traefik | `/home/laceleste/stacks/traefik/dynamic/mcp.yml` |
+| Deploy | `scripts/deploy_mcp.py` — 3 etapas con confirmación, reutilizable |
+
+`docker-compose.yml` de este repo es la copia versionada de lo que corre en el servidor.
+
+---
+
+## Regla de negocio
+
+**En la UI de Plane los humanos solo consultan.** Toda escritura — proyectos, work items,
+módulos, ciclos, estados, comentarios — la hace el agente vía MCP. Nadie carga tareas a mano.
+
+Esto implica que los PAT necesitan permiso de escritura, y que las convenciones tienen que ser
+estrictas para que el agente escriba siempre igual. Esas convenciones viven en el
+`CLAUDE.md` global de cada máquina (ver [Capa de automatización](#capa-de-automatización)).
+
+---
+
+## Conectar un cliente
+
+### 0. Generar tu PAT (lo hace cada persona, una sola vez)
+
+En Plane: **Profile Settings → API Tokens → Add access token**. Copialo en el momento — no se
+vuelve a mostrar. Nunca lo pegues en un chat ni lo commitees.
+
+### Claude Code
+
+```bash
+claude mcp add --scope user --transport http plane \
+  https://mcp.plataformaceleste.com/http/api-key/mcp \
+  --header "Authorization: Bearer <tu-PAT>" \
+  --header "x-workspace-slug: proyectos"
+```
+
+`--scope user` es importante: lo deja disponible en **todos** tus proyectos, no solo en este
+repo. Verificá con `/mcp` → `plane ✓ Connected`.
 
 ### Claude Desktop
-Agregá esto a tu `claude_desktop_config.json`:
+
+En `%APPDATA%\Claude\claude_desktop_config.json`:
+
 ```json
 {
   "mcpServers": {
-    "plane-daemon": {
+    "plane": {
       "type": "http",
-      "url": "http://localhost:8211/http/api-key/mcp",
+      "url": "https://mcp.plataformaceleste.com/http/api-key/mcp",
       "headers": {
         "Authorization": "Bearer <tu-PAT>",
         "x-workspace-slug": "proyectos"
@@ -61,63 +104,111 @@ Agregá esto a tu `claude_desktop_config.json`:
 }
 ```
 
-### Notas
-- El servidor escucha en `0.0.0.0:8211` (todas las interfaces, hardcodeado por el propio server) — o sea que también es alcanzable desde tu red local, no solo desde `localhost`. Si no querés eso, bloqueá el puerto 8211 entrante en el Firewall de Windows.
-- El PAT vive en la config de Claude (`~/.claude.json` / `claude_desktop_config.json`), no en un archivo de este repo.
-- Reiniciar el daemon manualmente: matá el proceso `plane-mcp-server`/`uvx` y volvé a correr `scripts\run-mcp-http-daemon.ps1`, o simplemente reiniciá sesión (la Scheduled Task lo levanta).
+Reiniciar Claude Desktop después de editarlo.
+
+### claude.ai (web)
+
+Todavía no resuelto — ver [Pendientes](#pendientes).
 
 ---
 
-## 2. Template stdio por-repo — para tus empleados
+## Capa de automatización
 
-Cada empleado clona este repo en su propia PC, genera su propio PAT (paso 0) y corre su propia copia local — sin depender de tu PC ni de un servidor central. Esto es lo que arma `.mcp.json` + `scripts/run-mcp-stdio.ps1`.
+Dos archivos, **globales en cada máquina** (no viven en este repo porque aplican a todos los
+proyectos, no solo a este):
 
-### Onboarding de un nuevo empleado
-1. Cloná este repo (o copiá estos archivos: `.mcp.json`, `scripts/run-mcp-stdio.ps1`, `.env.example`, `.gitignore`).
-2. Generá tu propio PAT en Plane (paso 0 de este README).
-3. Copiá `.env.example` a `.env` y completá tus 3 valores:
-   ```
-   PLANE_API_KEY=tu_token_personal
-   PLANE_WORKSPACE_SLUG=proyectos
-   PLANE_BASE_URL=https://plane.plataformaceleste.com
-   ```
-4. Abrí el repo en Claude Code — detecta `.mcp.json` automáticamente. Confirmá con `/mcp` que "plane" está conectado.
-5. **Claude Desktop** (opcional): mismo bloque que en la sección 1 pero con `command`/`args` (stdio) en vez de `type: http` — ver `.mcp.json` de este repo como referencia, apuntando el `-File` al path absoluto en su PC.
+### `~/.claude/CLAUDE.md` — las reglas
 
-Cada empleado solo puede ver/operar lo que su propio usuario de Plane tiene permitido — no hay credenciales compartidas.
+Claude las lee solo, al arrancar cualquier sesión. Fijan: la regla de negocio de arriba, la
+prohibición absoluta de borrar en Plane, el mapa de proyectos con sus IDs, los miembros del
+workspace, los estados, el formato de los títulos y los gotchas del MCP.
 
----
+### `~/.claude/skills/cierre-jornada/SKILL.md` — el cierre del día
 
-## 3. Self-hosted remoto — para claude.ai (web)
+El comando `/cierre-jornada` lee los commits del día, encuentra las tareas citadas y las
+actualiza en Plane (comentario con lo hecho + cambio de estado), sin pedir confirmación.
 
-El gateway hosteado de Plane (`mcp.plane.so`) solo sirve Plane Cloud, no instancias self-hosted — así que para usar el conector desde claude.ai (no Claude Code/Desktop) hay que self-hostear el transporte HTTP en un servidor propio con TLS (no tu PC personal).
+**Convención de commits** — es el vínculo entre el código y Plane:
 
-### Setup
-1. Copiá `variables.env.example` a `variables.env` en el servidor (gitignored). Con `PLANE_BASE_URL` + las 3 variables OAuth (dummy alcanza si solo vas a usar el endpoint de API-key) es suficiente para arrancar.
-2. `docker compose up -d` — levanta `mcp` (puerto `8211`) y `valkey` (cache/sesiones, requerido por el server).
-3. Poné el puerto `8211` detrás de tu reverse proxy con TLS (Nginx/Traefik/Caddy) en un subdominio propio, ej. `https://mcp.plataformaceleste.com`. Eso queda fuera de este repo — depende de tu infraestructura.
-4. Verificá logs: `docker compose logs mcp` sin errores, y que el endpoint HTTPS responda.
+```
+PROYE-12: agregar validacion de email            → mueve la tarea a In Progress
+PROYE-12: agregar validacion de email (cierra)   → mueve la tarea a Done
+```
 
-### Registrar el conector en claude.ai
-**Settings → Connectors → Add custom connector**:
-- **URL**: `https://mcp.plataformaceleste.com/http/api-key/mcp`
-- **Headers personalizados**:
-  - `Authorization`: `Bearer <tu-PAT>`
-  - `x-workspace-slug`: `proyectos`
+Marcadores de cierre válidos: `cierra`, `closes`, `close`, `fix`, `fixes`. Un commit puede citar
+varias tareas. Los commits sin tarea no se pierden: aparecen en el resumen para que decidas si
+les falta una.
 
-Este modo (PAT por header, validado contra la API de Plane en cada request) es el más simple para arrancar — no requiere registrar una OAuth app real en Plane, solo los valores dummy de `variables.env` para que el proceso levante. Si más adelante lo va a usar más de una persona desde claude.ai, conviene migrar al endpoint OAuth real (`/http/mcp`), que requiere registrar una app en **Plane → Workspace Settings → Integrations → Build your own** (3 redirect URIs: `/callback`, `/http/auth/callback`, `/auth/callback`, scopes read+write) y reemplazar los valores dummy de `PLANE_OAUTH_PROVIDER_CLIENT_ID/SECRET/BASE_URL` por los reales — así cada persona se autentica con su propia cuenta de Plane en vez de compartir un token por header.
+Nunca reabre una tarea que ya está en `Done` o `Cancelled`, y nunca crea tareas que no existan.
 
 ---
 
-## Verificación (cualquier modo)
+## Qué se puede hacer
 
-- **Lectura**: pedile al agente "listame las tareas abiertas del proyecto X" y confirmá que trae datos reales de Plane.
-- **Escritura**: en un issue de prueba, pedile que cambie el estado, la fecha (`start_date`/`target_date`), el responsable y la descripción; confirmá los cambios en la UI de Plane.
-- **Creación**: pedile que cree un issue nuevo en un proyecto de prueba.
+El MCP expone **30 tools consolidadas**. `project`, `workitem`, `cycle`, `module` y `state`
+tienen todas `create` / `update` / `delete`. Además hay `milestone`, `initiative`, `page`,
+`template`, `work_log`, `label`, `member`, `intake`, `workitem_relation`, `workitem_comment`.
+
+No hizo falta escribir un wrapper sobre la API REST — la cobertura del MCP oficial alcanza.
+
+### Gotchas
+
+- **Epics**: no tienen tools propias. Son work items cuyo type se llama `Epic`; resolver con
+  `workitem_type resolve` y pasar el `type_id`.
+- **Filtros PQL**: llamar `get_pql_reference` antes de componer cualquier filtro `pql`.
+- **Sin token** el endpoint devuelve `401` con un `www-authenticate` propio del MCP. Ojo: un
+  `GET` simple da `403` y confunde — para probar a mano hay que usar `POST`.
+- **La imagen no tiene tag `latest`** — los tags reales son `stable` y `vX.Y.Z`.
+
+### Limitaciones contra Plane Community 1.3.1
+
+El MCP v3.2.0 asume una API más nueva que la nuestra. Dos llamadas devuelven **HTTP 404**:
+
+| Llamada | Workaround |
+|---|---|
+| `project list` | Usar el mapa de proyectos del `CLAUDE.md`. `project retrieve` con `project_id` sí funciona. |
+| `state list` sin `project_id` | Pasar siempre `project_id`. No hay catálogo de estados a nivel workspace. |
+
+Regla general: si una tool tira 404, probar el equivalente con `project_id` explícito antes de
+darla por perdida. La API REST de Plane (`/api/v1/workspaces/proyectos/...`) responde bien a
+las dos cosas, si alguna vez hace falta el dato a mano.
+
+---
+
+## Verificación
+
+- **Handshake**: un `POST` de `initialize` al endpoint debe devolver `200` y
+  `serverInfo: "Plane MCP Server (header-http)"`.
+- **Lectura**: "listame las tareas abiertas de Helpdesk".
+- **Escritura**: en un work item de `Prueba` (`PROYE`), cambiar estado, fechas y responsable, y
+  confirmarlo en la UI.
+- **Creación**: crear un work item nuevo en `Prueba`.
 
 ## Seguridad
 
-- `.env` y `variables.env` están en `.gitignore` — nunca se commitean. Cada quien genera su propio PAT; no se comparten tokens entre personas.
-- El endpoint remoto (modo 3) debe ir siempre detrás de TLS: el PAT viaja en cada request como header.
-- Si rotás o revocás un PAT, actualizá el `.env` local correspondiente y/o las credenciales del connector en claude.ai / Claude Desktop.
-- El daemon local (modo 1) escucha en todas las interfaces de red (`0.0.0.0:8211`); restringilo por Firewall si tu PC está en una red compartida y no querés que sea alcanzable desde otros equipos.
+- `.env` y `variables.env` están en `.gitignore` — nunca se commitean.
+- Cada persona genera su propio PAT. **No se comparten tokens.**
+- El PAT viaja como header en cada request: el endpoint va siempre detrás de TLS.
+- El PAT vive en la config del cliente (`~/.claude.json`, `claude_desktop_config.json`), no en
+  archivos de este repo.
+- Si se rota o revoca un PAT, hay que actualizarlo en cada cliente de esa persona.
+
+## Pendientes
+
+1. **claude.ai (web)** — el endpoint de API-key necesita headers personalizados; hay que
+   confirmar si el conector custom de claude.ai los acepta. Si no, el camino es el endpoint
+   OAuth `/http/mcp`, que ya está montado y publica descubrimiento válido con registro dinámico
+   de clientes — pero requiere reemplazar los `PLANE_OAUTH_PROVIDER_*` dummy de
+   `variables.env` por credenciales reales de una app registrada en Plane. Falta verificar que
+   Plane Community 1.3.1 permita registrar apps OAuth.
+2. **Onboarding de empleados** — copiar el `CLAUDE.md` y el skill a sus máquinas, y que cada
+   uno genere su PAT.
+
+## Archivos obsoletos
+
+Estos scripts corresponden a los modos local y por-repo, **descartados**. Se conservan solo por
+referencia histórica; no los uses:
+
+- `scripts/run-mcp-http-daemon.ps1`, `scripts/install-daemon-autostart.ps1`,
+  `scripts/uninstall-daemon-autostart.ps1` — daemon local en `localhost:8211`.
+- `scripts/run-mcp-stdio.ps1`, `.env`, `.env.example` — modo stdio por repositorio.
