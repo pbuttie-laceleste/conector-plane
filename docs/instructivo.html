@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Conectar Plane a Claude — instructivo</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 14mm 15mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", Calibri, system-ui, sans-serif;
+    font-size: 10.5pt; line-height: 1.5; color: #1a1a1a; margin: 0;
+  }
+  h1 { font-size: 19pt; margin: 0 0 2px; letter-spacing: -0.3px; }
+  .sub { color: #555; font-size: 10pt; margin: 0 0 18px; }
+  h2 {
+    font-size: 12.5pt; margin: 22px 0 8px; padding-bottom: 4px;
+    border-bottom: 1.5px solid #1e4d8c; color: #1e4d8c;
+  }
+  p, li { margin: 5px 0; }
+  ol, ul { padding-left: 20px; margin: 6px 0; }
+  code {
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 9.5pt;
+    background: #f0f2f5; padding: 1px 4px; border-radius: 3px;
+  }
+  pre {
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 9pt;
+    background: #12203a; color: #e8edf5; padding: 10px 12px; border-radius: 5px;
+    overflow-wrap: break-word; white-space: pre-wrap; margin: 8px 0; line-height: 1.45;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+  .step {
+    display: flex; gap: 10px; align-items: baseline;
+    margin: 18px 0 4px; page-break-inside: avoid;
+  }
+  .num {
+    flex: 0 0 22px; height: 22px; border-radius: 50%; background: #1e4d8c; color: #fff;
+    font-weight: 700; font-size: 10.5pt; text-align: center; line-height: 22px;
+  }
+  .step h2 { margin: 0; border: none; padding: 0; flex: 1; }
+  .box {
+    border-left: 3px solid #d99100; background: #fdf7e8;
+    padding: 8px 12px; margin: 10px 0; page-break-inside: avoid;
+  }
+  .box.danger { border-color: #c0392b; background: #fdeeec; }
+  .box p { margin: 3px 0; }
+  .box .t { font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 9.5pt; }
+  th, td { border: 1px solid #d5d9e0; padding: 5px 8px; text-align: left; vertical-align: top; }
+  th { background: #eef1f6; font-weight: 600; }
+  .foot { margin-top: 26px; padding-top: 8px; border-top: 1px solid #d5d9e0; font-size: 9pt; color: #666; }
+  .avoid { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<h1>Conectar Plane a Claude</h1>
+<p class="sub">Instructivo de instalación — La Celeste · una sola vez por computadora · 10 minutos</p>
+
+<p>Cuando termines, vas a poder pedirle a Claude cosas como <em>“listame las tareas abiertas de
+Helpdesk”</em> o <em>“cargá esta tarea en Marketing”</em>, y las va a hacer directo en Plane.
+Es para <strong>Windows</strong>.</p>
+
+<h2>Antes de empezar</h2>
+<ul>
+  <li><strong>Claude Code</strong> instalado y con la sesión iniciada.</li>
+  <li><strong>Git</strong> instalado.</li>
+  <li>Acceso al repo <code>pbuttie-laceleste/conector-plane</code> en GitHub. Si te da error al
+      clonar, pedile a Pablo que te invite.</li>
+</ul>
+
+<div class="step"><div class="num">1</div><h2>Sacar tu token de Plane (PAT)</h2></div>
+<ol>
+  <li>Entrá a <code>https://plane.plataformaceleste.com</code>.</li>
+  <li>Arriba a la derecha, tu avatar → <strong>Settings</strong> (Profile Settings).</li>
+  <li><strong>API Tokens</strong> → <strong>Add access token</strong>.</li>
+  <li>Ponele un nombre (ej. <em>mi notebook</em>) y creálo.</li>
+  <li><strong>Copiálo ahí mismo.</strong> Se muestra una sola vez.</li>
+</ol>
+
+<div class="box danger avoid">
+  <p class="t">El token es personal, como tu contraseña.</p>
+  <p>No lo mandes por chat ni por mail, no lo pegues en ningún archivo y no lo compartas con
+  nadie. Cada uno usa el suyo: es lo que hace que en Plane figure quién hizo cada cosa.</p>
+</div>
+
+<div class="step"><div class="num">2</div><h2>Bajar el repo y correr el instalador</h2></div>
+<p>Abrí <strong>PowerShell</strong> y pegá esto, línea por línea:</p>
+<pre><code>git clone https://github.com/pbuttie-laceleste/conector-plane.git
+cd conector-plane
+powershell -ExecutionPolicy Bypass -File .\scripts\onboard.ps1</code></pre>
+
+<div class="box avoid">
+  <p class="t">El <code>-ExecutionPolicy Bypass</code> no es opcional.</p>
+  <p>Sin eso Windows se niega a ejecutar el script y tira un error de
+  <em>“la ejecución de scripts está deshabilitada en este sistema”</em>.</p>
+</div>
+
+<p>El script te va a pedir dos cosas:</p>
+<table class="avoid">
+  <tr><th style="width:32%">Qué pide</th><th>Qué contestar</th></tr>
+  <tr><td>Tu usuario de Plane</td><td><code>pbuttie</code> o <code>jzuin</code>, según quién seas</td></tr>
+  <tr><td>Tu PAT</td><td>El token del paso 1. <strong>No se ve mientras lo pegás</strong> — es normal: pegá y dale Enter.</td></tr>
+</table>
+
+<p>Después hace todo solo y va mostrando cuatro pasos:</p>
+<ol>
+  <li>Conecta Claude con el servidor de Plane (te queda andando en <strong>todos</strong> tus proyectos, no solo en este).</li>
+  <li>Le enseña a Claude las reglas de cómo se trabaja en Plane acá.</li>
+  <li>Instala el comando <code>/cierre-jornada</code>.</li>
+  <li>Prueba la conexión y te avisa si el token quedó bien.</li>
+</ol>
+<p>Si ya tenías configuraciones propias de Claude, no se pisan.</p>
+
+<div class="step"><div class="num">3</div><h2>Probar que funcione</h2></div>
+<ol>
+  <li><strong>Cerrá y volvé a abrir Claude Code.</strong></li>
+  <li>Escribí <code>/mcp</code>. Tiene que aparecer <code>plane</code> como
+      <strong>Connected</strong>.</li>
+  <li>Pedile: <em>“listame las tareas abiertas de Helpdesk”</em>. Si te las lista, listo.</li>
+</ol>
+
+<h2>Cómo se trabaja a partir de ahora</h2>
+<div class="box avoid">
+  <p class="t">En Plane los humanos solo miramos. Escribe el agente.</p>
+  <p>No cargues tareas ni cambies estados a mano en la web de Plane: pedíselo a Claude
+  (“cargá esta tarea en Marketing”, “pasá HELPDESK-4 a In Progress”). Así queda todo con el
+  mismo formato y no se desincroniza con el código.</p>
+</div>
+
+<p><strong>Los commits enganchan con las tareas.</strong> Si el mensaje del commit arranca con el
+código de la tarea, después el comando <code>/cierre-jornada</code> actualiza Plane solo:</p>
+<pre><code>HELPDESK-4: agregar validacion de email            -&gt; la pasa a In Progress
+HELPDESK-4: agregar validacion de email (cierra)   -&gt; la pasa a Done</code></pre>
+<p>Al final del día escribí <code>/cierre-jornada</code> en Claude: lee tus commits, comenta en
+cada tarea lo que hiciste y le cambia el estado.</p>
+
+<h2>Si algo falla</h2>
+<table class="avoid">
+  <tr><th style="width:38%">Qué ves</th><th>Qué hacer</th></tr>
+  <tr>
+    <td>“la ejecución de scripts está deshabilitada”</td>
+    <td>Te faltó el <code>-ExecutionPolicy Bypass</code>. Copiá el comando completo del paso 2.</td>
+  </tr>
+  <tr>
+    <td>El script dice <strong>401</strong> al verificar</td>
+    <td>El token está mal copiado o fue revocado. Sacá uno nuevo (paso 1) y volvé a correr el script.</td>
+  </tr>
+  <tr>
+    <td><code>/mcp</code> no muestra <code>plane</code></td>
+    <td>¿Reiniciaste Claude Code? Si ya lo hiciste, volvé a correr el script.</td>
+  </tr>
+  <tr>
+    <td>No encuentra el comando <code>claude</code></td>
+    <td>Falta instalar Claude Code, o abrir una PowerShell nueva después de instalarlo.</td>
+  </tr>
+  <tr>
+    <td>Cualquier otra cosa</td>
+    <td>Mandale a Pablo el texto completo que tiró la consola.</td>
+  </tr>
+</table>
+
+<h2>Cuando avisen que cambiaron las reglas</h2>
+<p>Si se suma un proyecto nuevo o cambia alguna convención, actualizás con esto (no te vuelve a
+pedir el token):</p>
+<pre><code>cd conector-plane
+git pull
+powershell -ExecutionPolicy Bypass -File .\scripts\onboard.ps1 -SkipMcp</code></pre>
+
+<p class="foot">
+  Documentación completa del conector: <code>README.md</code> del repo
+  <code>pbuttie-laceleste/conector-plane</code>. Dudas: Pablo.
+</p>
+
+</body>
+</html>
