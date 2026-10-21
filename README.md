@@ -78,7 +78,7 @@ vuelve a mostrar. Nunca lo pegues en un chat ni lo commitees.
 Con [Claude Code](https://claude.com/claude-code) ya instalado y sesión iniciada:
 
 ```powershell
-git clone https://github.com/pbuttie-laceleste/conector-plane.git
+git clone https://github.com/LaCelestee/conector-plane.git
 cd conector-plane
 powershell -ExecutionPolicy Bypass -File .\scripts\onboard.ps1
 ```
