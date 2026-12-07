@@ -15,7 +15,7 @@
     Personal Access Token de Plane. Si no se pasa, se pide por consola (oculto).
 
 .PARAMETER DisplayName
-    Tu usuario de Plane (ilinzoain, pbuttie, jzuin). Si no se pasa, se pide.
+    Tu usuario de Plane (ilinzoain, pbuttie, jzuin, tcarrizo). Si no se pasa, se pide.
 
 .PARAMETER SkipMcp
     No tocar la config del MCP; solo actualizar CLAUDE.md y el skill.
@@ -56,7 +56,7 @@ function Read-Utf8($path) { [IO.File]::ReadAllText($path) }
 
 # --- 0. Datos de la persona -------------------------------------------------
 if (-not $DisplayName) {
-    $DisplayName = Read-Host 'Tu usuario de Plane (ilinzoain / pbuttie / jzuin)'
+    $DisplayName = Read-Host 'Tu usuario de Plane (ilinzoain / pbuttie / jzuin / tcarrizo)'
 }
 if (-not $DisplayName) { throw 'Hace falta el display_name de Plane.' }
 

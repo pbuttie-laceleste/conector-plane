@@ -24,6 +24,7 @@ módulos o estados. Si algo parece que sobra, se mueve a `Cancelled` y se coment
 | `PROYECTOLI` | Proyecto Liquidacion  | `a1af0647-c207-419d-b8db-dad4323e1999` |
 | `MARKETING`  | Marketing             | `4c3ae60c-c0a2-4c8d-b715-b14113ad9fc3` |
 | `CONECTOR`   | Conector Plane        | `03e484ab-5933-4858-b248-5ecdfe8f9467` |
+| `PINITOS`    | Pinitos Navideños     | `b0f7b299-aa45-466f-9ec9-a25ae72e3ef2` |
 
 Si aparece un proyecto nuevo, agregarlo a esta tabla **en el repo `conector-plane`**
 (`shared/CLAUDE.plane.md`) en el mismo momento en que se crea, y avisarle al equipo que
@@ -35,9 +36,10 @@ vuelva a correr `scripts/onboard.ps1`.
 | `ilinzoain` | ilinzoain@laceleste.com.ar | `994f212e-170a-445e-a6e7-7057a9e199ed` |
 | `pbuttie`   | pbuttie@laceleste.com.ar   | `e3edfafd-3551-43f8-b360-aabda0a342b4` |
 | `jzuin`     | jzuin@laceleste.com.ar     | `550f5105-6486-4e2b-b4a3-57d91279deab` |
+| `tcarrizo`  | tcarrizo@laceleste.com.ar  | `8911b5e4-cb0f-4b6c-8490-be0fce09f8c2` |
 
 El usuario de esta máquina es **{{DISPLAY_NAME}}**. Al crear un work item sin responsable
-indicado, asignárselo a él.
+indicado, asignárselo a esa persona.
 
 ## Estados (los 5 por defecto, iguales en todos los proyectos)
 `Backlog` (backlog) · `Todo` (unstarted) · `In Progress` (started) · `Done` (completed) ·
